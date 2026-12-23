@@ -1,0 +1,11 @@
+scenario,mode,level,strength
+baseline,baseline,baseline,0
+random_mild,random,mild,0.5
+seasonal_mild,seasonal,mild,0.5
+progressive_mild,progressive,mild,0.5
+random_medium,random,medium,1.0
+seasonal_medium,seasonal,medium,1.0
+progressive_medium,progressive,medium,1.0
+random_strong,random,strong,1.5
+seasonal_strong,seasonal,strong,1.5
+progressive_strong,progressive,strong,1.5

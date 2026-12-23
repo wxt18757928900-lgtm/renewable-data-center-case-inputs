@@ -1,0 +1,5 @@
+numpy==1.26.4
+pandas==2.2.2
+tzdata==2023.3
+# Needed only when reprocessing original F-DATA Parquet files.
+pyarrow==14.0.2

@@ -1,0 +1,12 @@
+/local/
+/raw/
+/outputs/
+/.runtime/
+/.venv/
+__pycache__/
+*.py[cod]
+*.zip
+*.parquet
+*.npy
+.DS_Store
+Thumbs.db
