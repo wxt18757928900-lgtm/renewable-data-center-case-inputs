@@ -1,4 +1,4 @@
-"""场景 D 的唯一实验配置。时间切片均为左闭右开，功率 MW、电量 MWh、工作量 DC-h。"""
+"""论文算例的系统参数及实际采用的控制设置。时间切片均为左闭右开，功率 MW、电量 MWh、工作量 DC-h。"""
 import os
 from pathlib import Path
 import site
@@ -33,16 +33,26 @@ NODE_CUTS = (384, 576, 1024, 2048, 4096, 9856)
 SLOTS_PER_DAY = 96
 START, CAL, DEV, TEST, END = (day*96 for day in (90,516,576,728,1093))
 SEED = 2026101601
-# Tables 5-2 and 5-3. Horizons count 15-minute slots including the present.
-HORIZONS = (8,32,96)
-BENCHMARK_CAL_H = 96
+# Tables 2 and 3. Each horizon includes the current 15-minute slot.
+PROPOSED_HORIZONS = (HORIZON,32)
+HORIZONS = (8,32,96)  # Reported multi-horizon benchmarks
+BENCHMARK_CAL_HORIZONS = (8,16,32,48,64,96)  # Quantile MPC and DAD-DPC
+CALIBRATION = dict(cost_aggregation='equal_mean_across_horizons',
+                   violation_target_per_horizon=ALPHA,
+                   fixed_margin_horizon_slots=HORIZON, sac_horizon_slots=HORIZON)
+# Secondary LP for rolling optimization controllers. The primary objective comes first.
+TIE_BREAK = dict(secondary_objective='min_sum_end_of_slot_deferrable_backlog',
+                 initial_allowance_USD=0., retry_allowances_USD=(0.,1e-5,5e-5),
+                 max_abs_objective_gap_USD=1e-4, dad_fix_optimal_slacks=True,
+                 remaining_ties='solver_returned_allocation')
+TIMING = dict(warmup_slots=96, measured_slots=1056, forecasts_precomputed=True)
 DAY = 352
 STRESS_LEVELS = {'mild':.5,'medium':1.,'strong':1.5}
 STRESS_MODES = ('random','seasonal','progressive')
 THERMAL_CASES = {f'{mode}_{level}':(mode,s) for level,s in STRESS_LEVELS.items() for mode in STRESS_MODES}
 ENVIRONMENTS = ('T0',*THERMAL_CASES)
-FIXED_MARGIN = .03
-QUANTILE_RISK = .20
+FIXED_MARGIN = .005
+QUANTILE_RISK = .10
 DAD_PARAMS = dict(eta=.01,slack_penalty_USD_C2=1000.)
 SAC_WEIGHT = 2.
 MARGIN_CAP = .5
@@ -72,9 +82,9 @@ SAC_MODEL = dict(learning_rate=3e-4, buffer_size=120000, batch_size=128, tau=.00
                  gamma=.99, width=128, ent_coef='auto_0.1')
 LI_DAYS, LI_DAY_SEED, LI_NOISE_SEED = 2000, 2026122022, 2026122023
 
-# 独立年测最多 12 路，求解器单线程。
+# 独立年测最多 16 路，求解器单线程。
 CORE_ORDER = (2,4,6,8,10,12,14,0,16,17,18,19,20,21,22,23)
-WORKERS = min(12,len(CORE_ORDER),os.cpu_count() or 1)
+WORKERS = min(16,len(CORE_ORDER),os.cpu_count() or 1)
 FIT_WORKERS = 4
 FIT_THREADS = 3
 # 早期复用的一个网格点以 4 线程训练，其余各点为 3 线程。

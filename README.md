@@ -1,4 +1,4 @@
-# Value-Guided MPC with Adaptive Temperature Bounds for Green Data Centers
+# Value-Guided Model Predictive Control with Adaptive Temperature Bounds for Green Data Center Thermal Management and Power Dispatch
 
 This repository provides the processed inputs and system parameters for the paper's 15-minute case study. It combines public data from different locations and years on a common simulation clock. The **365-day evaluation** uses **35,040 slots**, six deferrable workload classes, 25 MW of wind capacity and 12.5 MW of photovoltaic (PV) capacity.
 
@@ -111,12 +111,35 @@ The generated thermal CSV uses global `slot` and one column in °C for each `sce
 
 ## System and controller parameters
 
-- [config.py](config.py) is the exact Python configuration used in the study. It includes hardware-dependent worker settings and adjusts import paths and numerical-library thread limits when imported. The parameter table is suitable for readers who only need the values.
-- [parameters.csv](config/parameters.csv) lists `section`, `parameter`, `value_json` and `unit`. Decode values with `json.loads`. Unit `1` indicates ratios, counts or indices. A dash indicates categorical or structured settings. Day ranges are zero-based and half-open. The proposed controller uses an adaptive margin, $H=8$, $\alpha=0.05$, $\beta=0.97$, 37 representative states and a 24 h proxy window. The fixed-margin comparison uses 0.03 °C. The offline aggregate omits room temperature dynamics.
+- [config.py](config.py) collects the system parameters, selected controller settings and evaluation protocol. It includes hardware-dependent worker settings and adjusts import paths and numerical-library thread limits when imported. The parameter table is suitable for readers who only need the values.
+- [parameters.csv](config/parameters.csv) lists `section`, `parameter`, `value_json` and `unit`. Decode values with `json.loads`. Unit `1` indicates ratios, counts or indices. A dash indicates categorical or structured settings. Day ranges are zero-based and half-open. The proposed controller uses an adaptive margin, $H=8$, $\alpha=0.05$, $\beta=0.97$, 37 representative states and a 24 h proxy window. The fixed-margin comparison uses 0.005 °C. The offline aggregate omits room temperature dynamics.
 - [representative_states.csv](config/representative_states.csv) gives the seven state sets. Filter on `state_count` (default 37), then use `state_index` (zero-based), `energy_MWh` and `backlog_DC_h`. Every successor query uses all states of its set.
 - [forecast_choices.csv](config/forecast_choices.csv) gives XGBoost option indices 0 and 1 by `lead_slots` (1–95). Columns cover price, wind, PV, interactive demand, the three paired workload pools and six individual window forecasts. Their names use hours. The current slot is observed. The configuration includes model parameters, with trained predictors and controller outputs outside this input release.
 
 The offline fit uses 61,248 historical slots. Partition price, available renewable power and reference server power into 16, 8 and 6 quantile intervals. Refine the price partition at the 95th, 99th and 99.9th percentiles and separate minimum and maximum prices. The study obtained 897 nonempty cells. Use within-cell arithmetic means of price, renewable power, interactive demand and total deferrable arrivals, with cell weights equal to empirical frequencies.
+
+### Horizons and validation
+
+A slot lasts 15 minutes. Every horizon includes the current observation. For example, a 2 h controller observes the current slot and forecasts the next seven. The reported horizons and the horizons used to select parameters serve different purposes.
+
+| Controller | Reported horizons | Parameter selection on the 60-day validation period |
+| --- | --- | --- |
+| Proposed | 2 h (default), 8 h | The fixed-margin comparison uses the 2 h controller. Its selected margin is 0.005 °C. |
+| Quantile MPC | 2, 8, 24 h | Select one common risk parameter over 2, 4, 8, 12, 16 and 24 h. The selected value of 0.10 gives the 90th percentile. |
+| DAD-DPC | 2, 8, 24 h | Use the same six horizons. The selected parameter η is 0.01 and the slack penalty is 1,000 USD/°C². |
+| SAC | 2 h | Select the temperature penalty weight at 2 h. The selected weight is 2. |
+| MPC-ADP | 2 h | The storage value uses the training settings in the parameter table. |
+| Nominal MPC and MPC with perfect forecasts | 2, 8, 24 h | No risk parameter is selected. |
+
+For Quantile MPC and DAD-DPC, keep candidates whose temperature violation rate is at most 5% at **each** of the six validation horizons. Select the candidate with the lowest equally weighted mean validation cost across those horizons. Use the original candidate order to resolve equal scores. The fixed-margin comparison uses the lowest-cost feasible candidate at 2 h. Validation forecasts use earlier historical data. After selection, the final predictors and the proposed terminal value use all 638 historical days. The evaluation year is held out.
+
+The selected values are in `FIXED_MARGIN` and `QUANTILE_RISK` in Python and in `experiments.fixed_reference_C` and `benchmarks.quantile_risk` in the CSV. The candidate lists include other tested values. The default controller adjusts its margin online. Its inactive fixed-margin field is separate from the calibrated fixed-margin comparison.
+
+### Online decisions and timing
+
+Each rolling optimization controller first minimizes its own window objective. A second linear program minimizes the sum of end-of-slot deferrable backlogs over that window while preserving the first optimum to numerical tolerance. For DAD-DPC, the second program fixes the optimal temperature slacks from the first stage. The solver resolves any remaining ties. The rule gives no further priority to battery charging or renewable energy use. SAC and the full-year optimum use separate procedures.
+
+The initial cost allowance is zero. If necessary, the solver retries with allowances of 0, 0.00001 and 0.00005 USD, in that order. The absolute difference in the primary objective must be at most 0.0001 USD. Decision timing uses 96 warm-up slots followed by 1,056 measured slots with forecasts prepared in advance. The `calibration`, `tie_break` and `timing` rows in the CSV mirror these settings in Python.
 
 ## Optional preprocessing from upstream files
 
